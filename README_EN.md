@@ -150,6 +150,15 @@ Every setting applies live in **Powertools -> Settings** and saves automatically
 
 ## Changelog
 
+### v2.16.10
+- **Antigravity 2.39.0 Closure-IIFE compatibility & degraded Protobuf safety guard**:
+  - Added `lib/native-scope-bridge.mjs` closed-bundle scope exporter and delegating hook trampolines (`__agyScopeExports` / `__agyScopeHooks`) for Antigravity 2.39.0's Closure-Compiler IIFE bundle, plus `function foo(` declaration scanning and `format: 2` cache invalidation.
+  - Added `canConfigureCascadeProto()` defense-in-depth guard in `lib/native-client.js` so degraded Protobuf bindings never mutate `payload.cascadeConfig` with typeless objects, preventing `Cannot use field exa.cortex_pb.PromptSectionCustomizationConfig.remove_prompt_sections with message undefined` chat errors across future client upgrades.
+  - Adapted quota summary retrieval to Antigravity 2.39.0's `core.cloudCodeService.retrieveUserQuotaSummary(boolean)` with Redux `modelQuotaApi` and legacy `conversationService` fallbacks.
+
+### v2.16.9
+- **Added master Enable Powertools toggle to the sidecar Aux Pane**: Allows re-enabling Powertools directly from Plugins -> Powertools with live cross-window sync even when the native sidebar route is disabled.
+
 ### v2.16.8
 - **Closed-loop feature boundary cleanup**: Removed the multi-language selector and translation modules (fixing Powertools' UI to Simplified Chinese), and removed multi-account switching and OS keyring credential management (keeping single active account 5-hour / weekly quota display and estimation).
 

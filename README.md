@@ -150,6 +150,15 @@ sh ./install.sh
 
 ## 更新日志
 
+### v2.16.10
+- **全面适配 Antigravity 2.39.0 闭包打包架构并阻断 Protobuf 降级崩溃**：
+  - 新增 `lib/native-scope-bridge.mjs` 闭包作用域桥接与跳板钩子（`__agyScopeExports` / `__agyScopeHooks`），兼容 2.39.0 Closure-Compiler IIFE 局部作用域下全部原生组件、Protobuf Schema 与函数声明扫描（缓存版本升级至 `format: 2`）。
+  - 在 `lib/native-client.js` 新增 `canConfigureCascadeProto()` 防御性校验：当未来客户端更新导致 Protobuf 绑定降级时，自动跳过 `cascadeConfig` 注入而绝不构造无 `$typeName` 的普通对象，彻底杜绝 `Cannot use field exa.cortex_pb.PromptSectionCustomizationConfig.remove_prompt_sections with message undefined` 发送失败报错。
+  - 适配 2.39.0 账号额度服务迁移：自动回退调用 `core.cloudCodeService.retrieveUserQuotaSummary(boolean)` 与 Redux `modelQuotaApi` 缓存，同时保持对 2.35.x 旧接口的兼容。
+
+### v2.16.9
+- **在伴生辅助面板（Aux Pane）补齐「启用 Powertools」总开关**：即使关闭插件卸载了主界面侧栏入口，也可直接在右侧插件 -> Powertools 面板中一键重新开启并实时同步所有窗口。
+
 ### v2.16.8
 - **精简闭环功能边界**：移除多语言选择框与翻译模块（Powertools 面板固定为简体中文），移除多账号切换与系统钥匙串凭据接管逻辑（仅保留当前登录账号的 5 小时 / 周额度展示与配额估算），确保所有配置项与核心 6 大功能模块严格闭环。
 
