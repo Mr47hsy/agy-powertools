@@ -150,6 +150,12 @@ sh ./install.sh
 
 ## 更新日志
 
+### v2.16.12
+- **适配 Antigravity 2.38 - 2.40 新版界面布局与排版对齐**：
+  - **左侧栏入口防并排错位与像素对齐**：新增 `resolveSidebarNavTarget()` 自动跳过新版「插件（Plugins）」按钮外层的横向 `flex-row` 包裹容器（`group/plugin-row`）与占位节点，确保 `Powertools` 始终独立成行排在下方；`Sidebar` 组件实时测量相邻原生导航项的内边距、图标宽高、图文间距与行高，实现像素级对齐。
+  - **右侧概览面板滚动容器挂载**：新增 `resolveOverviewHost()` 将「任务进度」与「当前额度」精准挂载至概览面板内部滚动区，兼容停靠与窄屏浮层模式并保持顶部工具栏吸顶。
+  - **窄屏会话目录保活与细节优化**：适配新版 `.invisible` 原生轮次大纲常驻显示与关闭概览时的备用大纲渲染；补充输入框额度光环浅色底轨；将侧栏菜单分支项标注为 `分支会话 (Powertools)` 以区分客户端原生 `Fork`；同步升级 `/powertools` 管理页 `880px` 版心与圆角胶囊标签栏。
+
 ### v2.16.11
 - **适配 Antigravity 2.40.0 本机 HTTP 窗口发现与组件加载**：
   - Antigravity `2.40.0` 将本机渲染窗口协议从 `https://127.0.0.1:<port>` 切换为 `http://127.0.0.1:<port>`；在 `lib/native-cache.mjs` 与 `lib/native-host.mjs` 新增统一回环地址校验 `isLoopbackHubUrl`，同时兼容 `2.40.0+` 的本机动态端口 `http:` 与旧版 `https:`，并将页面兜底脚本请求锁定至当前探测源（`same-origin`、`redirect: 'error'`）。

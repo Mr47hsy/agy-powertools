@@ -2257,3 +2257,148 @@ test('Settings panel renders ONLY closed-loop retained options without language 
     assert.equal(testIds.has(expected), true, `Expected retained testid ${expected} missing from Settings`);
   }
 });
+
+test('Antigravity 2.40 layout: sidebar entry climbs out of horizontal Plugins flex row and Overview sections mount into inner scroll container', async () => {
+  const p = page(true);
+  p.context.location.pathname = '/c/conv-240';
+  const evalEl = node => {
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.type === 'function') {
+      const res = node.type.prototype?.isReactComponent ? new node.type(node.props || {}).render() : node.type(node.props || {});
+      evalEl(res);
+    }
+    const kids = node.props?.children;
+    if (Array.isArray(kids)) kids.forEach(evalEl);
+    else if (kids) evalEl(kids);
+  };
+  p.context.React.createElement = (type, props, ...children) => ({ type, props: { ...(props || {}), children } });
+  p.context.__agyNativeAdapter.wrap = el => el;
+  p.context.ReactDOM = { createRoot() { return { render(tree) { evalEl(tree); }, unmount() {} }; } };
+  p.context.__agyNativeAdapter.installPage = () => true;
+  let sidebarProps = null;
+  p.context.__agyPanels = () => ({
+    Page: () => null,
+    Sidebar: props => { sidebarProps = props; return null; },
+    Progress: () => null,
+    OverviewQuota: () => null,
+    Outline: () => null,
+    dispose() {}
+  });
+
+  // 1. Antigravity 2.38-2.40 sidebar: a[href="/customizations"] wrapped inside horizontal group/plugin-row inside vertical sidebar-navigation-items
+  const makeNode = (init = {}) => {
+    const attrs = new Map();
+    const node = {
+      nodeType: 1,
+      isConnected: true,
+      className: '',
+      dataset: {},
+      children: [],
+      parentElement: null,
+      nextSibling: null,
+      hasAttribute: k => attrs.has(k),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      removeAttribute: k => attrs.delete(k),
+      getAttribute: k => (attrs.has(k) ? attrs.get(k) : null),
+      insertBefore(child, before) {
+        const prevIdx = this.children.indexOf(child);
+        if (prevIdx >= 0) this.children.splice(prevIdx, 1);
+        child.parentElement = this;
+        child.isConnected = true;
+        child.remove = () => {
+          const i = this.children.indexOf(child);
+          if (i >= 0) this.children.splice(i, 1);
+          this._syncSiblings();
+        };
+        const idx = before ? this.children.indexOf(before) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, child);
+        else this.children.push(child);
+        this._syncSiblings();
+        return child;
+      },
+      _syncSiblings() {
+        for (let i = 0; i < this.children.length; i++) {
+          this.children[i].nextSibling = this.children[i + 1] || null;
+        }
+      },
+      ...init
+    };
+    return node;
+  };
+
+  const navContainer = makeNode({ className: 'flex flex-col gap-1' });
+  navContainer.setAttribute('data-testid', 'sidebar-navigation-items');
+  const pluginRow = makeNode({ className: 'flex items-center group/plugin-row', closest: sel => (sel === '[data-testid="sidebar-navigation-items"]' ? navContainer : null) });
+  const customizationsLink = makeNode({
+    matches: sel => sel === 'a[href]',
+    closest: sel => (sel === '[data-testid="sidebar-navigation-items"]' ? navContainer : null)
+  });
+  const projectsSection = makeNode({
+    matches: () => false,
+    querySelector: () => null
+  });
+  projectsSection.setAttribute('data-testid', 'sidebar-projects');
+  pluginRow.insertBefore(customizationsLink, null);
+  navContainer.insertBefore(pluginRow, null);
+  navContainer.insertBefore(projectsSection, null);
+
+  // 2. Antigravity 2.38-2.40 Overview panel: customize toolbar + inner scrollable overflow-y-auto body
+  const overviewToolbarTrigger = makeNode({});
+  overviewToolbarTrigger.setAttribute('data-testid', 'overview-panel-customize-trigger');
+  const overviewRow = makeNode({});
+  const overviewScrollBody = makeNode({
+    className: 'flex flex-col overflow-y-auto',
+    contains: el => el === overviewRow,
+    querySelector: () => null,
+    matches: () => false
+  });
+  overviewScrollBody.insertBefore(overviewRow, null);
+  const overviewPanel = makeNode({
+    className: 'flex flex-col',
+    contains: el => el === overviewScrollBody || el === overviewToolbarTrigger || el === overviewRow,
+    closest: () => null,
+    querySelector: sel => (sel === '[data-testid="overview-panel-customize-trigger"]' ? overviewToolbarTrigger : null),
+    querySelectorAll: sel => (sel.includes('overview-panel-row-') ? [overviewRow] : [])
+  });
+  overviewPanel.insertBefore(overviewToolbarTrigger, null);
+  overviewPanel.insertBefore(overviewScrollBody, null);
+
+  p.document.querySelector = sel => {
+    if (sel === 'a[href="/customizations"]') return customizationsLink;
+    if (sel === '[data-testid="sidebar-navigation-items"]') return navContainer;
+    if (sel === '[data-testid="overview-panel"]') return overviewPanel;
+    return null;
+  };
+  p.context.__agyInitialSettings = { enabled: true, progress: true, overviewQuota: true };
+  p.context.__agyPowertoolsHost = raw => {
+    const req = JSON.parse(raw);
+    queueMicrotask(() => {
+      if (req.method === 'settings.get') p.context.__agyPowertoolsReceive(req.id, { enabled: true, progress: true, overviewQuota: true });
+      else if (req.method === 'state') p.context.__agyPowertoolsReceive(req.id, { conversationId: 'conv-240', turns: [{ turnNumber: 1, status: 'complete' }], requests: [], progress: { status: 'complete', tasks: [] } });
+      else p.context.__agyPowertoolsReceive(req.id, {});
+    });
+  };
+
+  vm.runInContext(source, p.context);
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+
+  // Powertools nav mount MUST be a direct child of vertical navContainer (between pluginRow and projectsSection), NOT inside horizontal pluginRow!
+  assert.equal(pluginRow.children.length, 1, 'must not insert management-nav horizontally inside group/plugin-row');
+  assert.equal(navContainer.children[0], pluginRow);
+  assert.equal(navContainer.children[1]?.dataset?.agyPowertoolsRoot, 'management');
+  assert.equal(navContainer.children[2], projectsSection);
+  assert.equal(sidebarProps?.source, customizationsLink);
+  assert.equal(sidebarProps?.container, navContainer);
+
+  // Overview Progress and OverviewQuota MUST mount inside overviewScrollBody (marked data-agy-ov-native-scroll), not outer overviewPanel!
+  assert.equal(overviewScrollBody.hasAttribute('data-agy-ov-native-scroll'), true);
+  assert.deepEqual(
+    overviewScrollBody.children.filter(c => c.dataset?.agyPowertoolsRoot).map(c => c.dataset.agyPowertoolsRoot),
+    ['progress', 'overview-quota']
+  );
+
+  p.context.__agyPowertools.dispose();
+  assert.equal(overviewScrollBody.hasAttribute('data-agy-ov-native-scroll'), false, 'dispose must clean up overview layout marks');
+});
+

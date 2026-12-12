@@ -150,6 +150,12 @@ Every setting applies live in **Powertools -> Settings** and saves automatically
 
 ## Changelog
 
+### v2.16.12
+- **Antigravity 2.38 - 2.40 UI layout & alignment adaptations**:
+  - **Left sidebar vertical placement & metric alignment**: Added `resolveSidebarNavTarget()` to climb out of Antigravity 2.38+'s horizontal `group/plugin-row` flex wrapper so `Powertools` always renders on its own row below `Plugins`, while `Sidebar` dynamically measures live sibling padding, icon width, gap, and row height.
+  - **Right Overview scrollable container mounting**: Added `resolveOverviewHost()` so `Task progress` and `Quota` mount inside Overview's internal scroll body across docked and floating presentations.
+  - **Outline visibility & UI polish**: Preserved `.invisible` native turn outlines on narrow windows and allowed fallback outlines when Overview is closed; added background track for the composer quota halo; disambiguated the sidebar menu item as `分支会话 (Powertools)` alongside native `Fork`; aligned `/powertools` page width (`880px`) and pill tabs.
+
 ### v2.16.11
 - **Antigravity 2.40.0 loopback HTTP Hub discovery & bundle loading**:
   - Antigravity `2.40.0` switched local Hub windows from `https://127.0.0.1:<port>` to `http://127.0.0.1:<port>`; added shared `isLoopbackHubUrl` validation across `lib/native-cache.mjs` and `lib/native-host.mjs` to support both dynamic-port loopback `http:` and `https:` transports while pinning page-context fallback fetches (`same-origin`, `redirect: 'error'`).
