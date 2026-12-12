@@ -150,6 +150,11 @@ Every setting applies live in **Powertools -> Settings** and saves automatically
 
 ## Changelog
 
+### v2.16.11
+- **Antigravity 2.40.0 loopback HTTP Hub discovery & bundle loading**:
+  - Antigravity `2.40.0` switched local Hub windows from `https://127.0.0.1:<port>` to `http://127.0.0.1:<port>`; added shared `isLoopbackHubUrl` validation across `lib/native-cache.mjs` and `lib/native-host.mjs` to support both dynamic-port loopback `http:` and `https:` transports while pinning page-context fallback fetches (`same-origin`, `redirect: 'error'`).
+  - Improved Aux Pane diagnostics to distinguish "waiting for Hub window (debug port ready)" from "missing debug port".
+
 ### v2.16.10
 - **Antigravity 2.39.0 Closure-IIFE compatibility & degraded Protobuf safety guard**:
   - Added `lib/native-scope-bridge.mjs` closed-bundle scope exporter and delegating hook trampolines (`__agyScopeExports` / `__agyScopeHooks`) for Antigravity 2.39.0's Closure-Compiler IIFE bundle, plus `function foo(` declaration scanning and `format: 2` cache invalidation.

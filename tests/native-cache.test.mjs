@@ -1,9 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import {mkdtempSync,readdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createNativeDeclarationCache,declaredNativeNames} from '../lib/native-cache.mjs';
+import {createNativeDeclarationCache,declaredNativeNames,isLoopbackHubUrl,readLocalBundle} from '../lib/native-cache.mjs';
+
+test('readLocalBundle and declaration cache load Antigravity 2.40.0 HTTP Hub bundles, revalidate ETags, and reject redirects or non-loopback URLs',async t=>{
+  const directory=mkdtempSync(join(tmpdir(),'agy-http-bundle-'));
+  const requests=[];
+  const server=createServer((req,res)=>{
+    requests.push([req.url,req.headers['if-none-match']]);
+    if(requests.length===1)return res.writeHead(200,{etag:'"v1"'}).end('const HubView=1;function routeFn(){}');
+    if(requests.length===2)return res.writeHead(304).end();
+    return res.writeHead(302,{location:'/other.js'}).end();
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{rmSync(directory,{recursive:true,force:true});return new Promise(resolve=>server.close(resolve));});
+
+  const origin=`http://127.0.0.1:${server.address().port}`;
+  assert.equal(isLoopbackHubUrl(new URL(origin)),true);
+  const discover=createNativeDeclarationCache({directory});
+  const first=await discover(origin,{version:'2.40.0'});
+  assert.deepEqual(first,['HubView','routeFn']);
+  const cached=await discover(origin,{version:'2.40.0'});
+  assert.deepEqual(cached,first);
+  await assert.rejects(readLocalBundle(origin),/无法读取原生界面组件/);
+  assert.deepEqual(requests,[['/main.js',undefined],['/main.js','"v1"'],['/main.js',undefined]]);
+
+  for(const bad of ['http://localhost','http://localhost:0','http://example.org:5000','http://127.0.0.1.example.org:5000','https://example.org','http://user@localhost:5000','https://user@127.0.0.1:5000','ws://localhost:5000','file:///c/fixture']){
+    assert.throws(()=>readLocalBundle(bad),/只支持本机界面/,bad);
+  }
+});
 
 test('component cache reuses validated names across reconnects and processes, but refreshes changed builds',async()=>{
   const directory=mkdtempSync(join(tmpdir(),'agy-component-cache-'));let parses=0;

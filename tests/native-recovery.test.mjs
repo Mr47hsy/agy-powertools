@@ -3,12 +3,33 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startNativeIntegration, declaredNativeNames } from '../lib/native-host.mjs';
+import { runInNewContext } from 'node:vm';
+import { startNativeIntegration, declaredNativeNames, isHubTarget } from '../lib/native-host.mjs';
 
-test('same window reattaches after an updater changes the origin or debug endpoint', async () => {
+test('Hub discovery accepts both Antigravity 2.40+ HTTP and legacy HTTPS loopback windows while rejecting non-Hub or non-loopback targets', () => {
+  const page = { type: 'page', title: '(2) Antigravity', url: 'http://127.0.0.1:5000/' };
+  for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+    for (const scheme of ['http', 'https']) {
+      const origin = `${scheme}://${host}:5000`;
+      assert.equal(isHubTarget({ ...page, url: origin }), true);
+      assert.equal(isHubTarget({ ...page, title: '', url: `${origin}/c/fixture` }), true);
+      assert.equal(isHubTarget({ ...page, title: '', url: `${origin}/customizations` }), true);
+      assert.equal(isHubTarget({ ...page, title: '', url: `${origin}/onboarding` }), true);
+      assert.equal(isHubTarget({ ...page, title: 'Local preview', url: origin }), false);
+    }
+  }
+  assert.equal(isHubTarget({ ...page, type: 'iframe' }), false);
+  assert.equal(isHubTarget({ ...page, url: 'not a URL' }), false);
+  for (const url of ['http://localhost', 'http://localhost:0', 'http://example.org:5000', 'http://127.0.0.1.example.org:5000', 'https://example.org', 'http://user@localhost:5000', 'https://user@127.0.0.1:5000', 'ws://localhost:5000', 'file:///c/fixture']) {
+    assert.equal(isHubTarget({ ...page, url }), false, url);
+  }
+});
+
+test('same window reattaches after an updater changes the origin, debug endpoint, or switches from HTTPS to Antigravity 2.40 HTTP', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'agy-recovery-')), portFile = join(directory, 'port');
   writeFileSync(portFile, '12345\n');
   const originalFetch = globalThis.fetch, clients = [], origins = [];
+  let capturedFallbackFetch = null, capturedFallbackReq = null;
   let target = { id: 'same-window', type: 'page', title: 'Conversation - Antigravity', url: 'https://127.0.0.1:5000/c/a', webSocketDebuggerUrl: 'ws://127.0.0.1:12345/devtools/page/a' };
   globalThis.fetch = async () => ({ json: async () => [target] });
   let stop;
@@ -17,7 +38,11 @@ test('same window reattaches after an updater changes the origin or debug endpoi
       portFile,
       parseSessionData: () => ({}),
       onStatus: () => {},
-      discover: async origin => { origins.push(origin); return ['sampleNativeName']; },
+      discover: async (origin, opts) => {
+        origins.push(origin);
+        capturedFallbackFetch = opts?.fallbackFetch || null;
+        return ['sampleNativeName'];
+      },
       connect: async endpoint => {
         const client = {
           endpoint,
@@ -29,6 +54,15 @@ test('same window reattaches after an updater changes the origin or debug endpoi
             this.calls.push({ method, params });
             if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'frame' } } };
             if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'script' };
+            if (method === 'Runtime.evaluate' && String(params?.expression || '').includes('tryUrl')) {
+              const val = await runInNewContext(params.expression, {
+                fetch: async (url, init) => {
+                  capturedFallbackReq = new Request(url, init);
+                  return new Response(null, { status: 304 });
+                }
+              });
+              return { result: { value: val } };
+            }
             return { result: { value: false } };
           }
         };
@@ -47,6 +81,36 @@ test('same window reattaches after an updater changes the origin or debug endpoi
     await stop.check();
     assert.equal(clients.length, 3);
     assert.equal(clients[1].closed, true);
+
+    // Upgrading to Antigravity 2.40.0 switches both scheme (https -> http) and dynamic port.
+    target = { ...target, url: 'http://127.0.0.1:7000/c/a' };
+    await stop.check();
+    assert.equal(clients.length, 4);
+    assert.equal(clients[2].closed, true);
+    assert.equal(origins.at(-1), 'http://127.0.0.1:7000');
+
+    // Verify page-context fallbackFetch pins to the probed HTTP origin with same-origin and redirect:error
+    assert.equal(typeof capturedFallbackFetch, 'function');
+    const fbRes = await capturedFallbackFetch('http://127.0.0.1:7000', { 'If-None-Match': '"v240"' });
+    assert.equal(fbRes.status, 304);
+    assert.equal(capturedFallbackReq.url, 'http://127.0.0.1:7000/main.js');
+    assert.equal(capturedFallbackReq.mode, 'same-origin');
+    assert.equal(capturedFallbackReq.redirect, 'error');
+    assert.equal(capturedFallbackReq.headers.get('If-None-Match'), '"v240"');
+
+    // Same-origin navigation to / with a transient title stays matched; port change closes cleanly.
+    target = { ...target, title: 'Loading', url: 'http://127.0.0.1:7000/' };
+    await stop.check();
+    const healthMatched = await stop.health();
+    assert.equal(healthMatched.debugPortReached, true);
+    assert.deepEqual(healthMatched.pageTargets, [{ title: 'Loading', matched: true }]);
+    assert.equal(clients[3].closed, false);
+
+    target = { ...target, url: 'http://127.0.0.1:7001/' };
+    await stop.check();
+    assert.deepEqual((await stop.health()).pageTargets, [{ title: 'Loading', matched: false }]);
+    assert.equal(clients[3].closed, true);
+
     for (const client of clients) assert.ok(client.calls.some(c => c.method === 'Page.addScriptToEvaluateOnNewDocument'));
   } finally {
     await stop?.();

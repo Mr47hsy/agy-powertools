@@ -150,6 +150,11 @@ sh ./install.sh
 
 ## 更新日志
 
+### v2.16.11
+- **适配 Antigravity 2.40.0 本机 HTTP 窗口发现与组件加载**：
+  - Antigravity `2.40.0` 将本机渲染窗口协议从 `https://127.0.0.1:<port>` 切换为 `http://127.0.0.1:<port>`；在 `lib/native-cache.mjs` 与 `lib/native-host.mjs` 新增统一回环地址校验 `isLoopbackHubUrl`，同时兼容 `2.40.0+` 的本机动态端口 `http:` 与旧版 `https:`，并将页面兜底脚本请求锁定至当前探测源（`same-origin`、`redirect: 'error'`）。
+  - 优化右侧辅助面板（Aux Pane）状态提示：区分「未开启调试端口」与「调试端口已就绪、正在等待主窗口接入」，避免窗口未匹配时误报调试端口未开启。
+
 ### v2.16.10
 - **全面适配 Antigravity 2.39.0 闭包打包架构并阻断 Protobuf 降级崩溃**：
   - 新增 `lib/native-scope-bridge.mjs` 闭包作用域桥接与跳板钩子（`__agyScopeExports` / `__agyScopeHooks`），兼容 2.39.0 Closure-Compiler IIFE 局部作用域下全部原生组件、Protobuf Schema 与函数声明扫描（缓存版本升级至 `format: 2`）。

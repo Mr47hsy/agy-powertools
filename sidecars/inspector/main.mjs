@@ -80,6 +80,7 @@ if (isDirectRun) {
         compatibilityError: health.compatibilityError || '',
         clientVersion: health.clientVersion || '',
         connected: Boolean(health.connected),
+        debugPortReached: Boolean(health.debugPortReached),
         enabled: current.enabled !== false,
         platform: process.platform,
         autoRelaunch,
