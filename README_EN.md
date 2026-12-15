@@ -150,6 +150,13 @@ Every setting applies live in **Powertools -> Settings** and saves automatically
 
 ## Changelog
 
+### v2.16.13
+- **Antigravity 2.40.1 stability hardening & 2.41.x forward compatibility**:
+  - **macOS desktop SSH-env disambiguation & relaunch drain guard**: Added `hasMacDesktopAncestor()` so local macOS `Antigravity.app` sessions inheriting `SSH_*` environment variables are never misclassified as headless `ssh-remote` hosts; hardened macOS `scheduleRelaunchWithDebugPort` with `bundle_alive` process-drain verification before calling `open -n -a --args --remote-debugging-port=0`.
+  - **Long-lived window CDP scope-bridge & poll guards**: Passed `{ maxScriptsCacheSize: 1 }` to `Debugger.enable` and raised CDP timeouts to 15s for `Debugger.enable` / `Debugger.setBreakpoint` / `Runtime.getProperties` / `Runtime.callFunctionOn`; guarded the 4s `poll()` recovery check against `globalThis.__agyCompatibilityError` to prevent repeated re-injection.
+  - **Narrow / split window Overview overlay suppression**: `keepOverviewOpen` no longer auto-opens floating `overlay` or `dropdown` panels when switching chats in narrow/split windows while preserving docked `carry` state when returning to wide windows.
+  - **Antigravity 2.41.0+ `CompactTooltip` forward compatibility**: Extended `Sy` binding discovery to match both `CompactTooltipBaseUi` (`<= 2.40.1`) and `CompactTooltip` (`2.41.0+`).
+
 ### v2.16.12
 - **Antigravity 2.38 - 2.40 UI layout & alignment adaptations**:
   - **Left sidebar vertical placement & metric alignment**: Added `resolveSidebarNavTarget()` to climb out of Antigravity 2.38+'s horizontal `group/plugin-row` flex wrapper so `Powertools` always renders on its own row below `Plugins`, while `Sidebar` dynamically measures live sibling padding, icon width, gap, and row height.

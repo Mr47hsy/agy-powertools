@@ -110,8 +110,26 @@ test('exportClosedBundleScope exports Closure-IIFE symbols via callFrame pause a
   assert.equal(typeof vmSandbox.__agyScopeExports.Wb, 'function');
   assert.equal(typeof vmSandbox.__agyScopeExports.sjc, 'function');
   assert.equal(vmSandbox.__agyScopeExports.I.CascadeConfigSchema.typeName, 'exa.cortex_pb.CascadeConfig');
+  assert.ok(cdpCalls.some(c => c.method === 'Debugger.enable' && c.params?.maxScriptsCacheSize === 1));
   assert.ok(cdpCalls.some(c => c.method === 'Debugger.removeBreakpoint' && c.params.breakpointId === 'bp-77'));
   assert.ok(cdpCalls.some(c => c.method === 'Debugger.disable'));
+
+  // If Debugger.enable times out after V8 starts enabling it, finally must still run Debugger.disable
+  const timeoutCalls = [];
+  const timeoutClient = {
+    onEvent() { return () => {}; },
+    async send(method, params = {}) {
+      timeoutCalls.push({ method, params });
+      if (method === 'Runtime.evaluate') return { result: { type: 'function', objectId: 'obj-route' } };
+      if (method === 'Runtime.getProperties') {
+        return { internalProperties: [{ name: '[[FunctionLocation]]', value: { value: { scriptId: '77', lineNumber: 8 } } }] };
+      }
+      if (method === 'Debugger.enable') throw new Error('Debugger.enable 超时');
+      return {};
+    }
+  };
+  await assert.rejects(() => exportClosedBundleScope(timeoutClient, { declaredNames: ['Wb'] }), /Debugger\.enable 超时/);
+  assert.ok(timeoutCalls.some(c => c.method === 'Debugger.disable'));
 
   // Fallback [[Scopes]] mode when declaredNames is empty
   let callFunctionArgs = null;

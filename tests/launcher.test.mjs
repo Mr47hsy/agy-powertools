@@ -21,6 +21,7 @@ import {
   maybeAutoRelaunchMac,
   recordDebugPortReady,
   scheduleRelaunchWithDebugPort,
+  hasMacDesktopAncestor,
   isRemoteSshEnvironment,
   resolveLocalFilePath,
   resolveVerifiedLocalFilePath,
@@ -618,13 +619,28 @@ test('copyLocalFile runs asynchronously across platforms with safe URI encoding'
   }
 });
 
-test('isRemoteSshEnvironment detects headless SSH remote hosts without false positives on local desktop', () => {
+test('isRemoteSshEnvironment detects headless SSH remote hosts without false positives on local desktop (including macOS inherited SSH_* env)', () => {
   assert.equal(isRemoteSshEnvironment({ platform: 'linux', env: { SSH_CONNECTION: '1.2.3.4 22', ANTIGRAVITY_VSCODE_HOST: '1' } }), true);
   assert.equal(isRemoteSshEnvironment({ platform: 'linux', env: { ANTIGRAVITY_VSCODE_HOST: '1' } }), true);
   assert.equal(isRemoteSshEnvironment({ platform: 'linux', env: { SSH_CONNECTION: '1.2.3.4 22', DISPLAY: ':0' } }), false);
   assert.equal(isRemoteSshEnvironment({ platform: 'linux', env: { WAYLAND_DISPLAY: 'wayland-0' } }), false);
   assert.equal(isRemoteSshEnvironment({ platform: 'win32', env: { SSH_CONNECTION: '1.2.3.4 22' } }), false);
-  const html = renderAuxPaneHtml({ version: '2.12.8', language: 'zh-CN' });
+  assert.equal(isRemoteSshEnvironment({ platform: 'darwin', env: {} }), false);
+  assert.equal(isRemoteSshEnvironment({ platform: 'darwin', env: { SSH_CONNECTION: '1.2.3.4 22' }, macDesktopAncestor: true }), false);
+  assert.equal(isRemoteSshEnvironment({ platform: 'darwin', env: { SSH_CONNECTION: '1.2.3.4 22' }, macDesktopAncestor: false }), true);
+
+  const procTable = new Map([
+    [500, { status: 0, stdout: '400 /Applications/Antigravity.app/Contents/Resources/bin/language_server_macos_arm\n' }],
+    [400, { status: 0, stdout: '1 /Applications/Antigravity.app/Contents/MacOS/Antigravity --remote-debugging-port=0\n' }]
+  ]);
+  assert.equal(hasMacDesktopAncestor({ pid: 500, readProcess: p => procTable.get(p) }), true);
+  const headlessProcTable = new Map([
+    [600, { status: 0, stdout: '550 /Users/dev/.antigravity-server/bin/language_server_macos_arm\n' }],
+    [550, { status: 0, stdout: '1 /usr/sbin/sshd -i\n' }]
+  ]);
+  assert.equal(hasMacDesktopAncestor({ pid: 600, readProcess: p => headlessProcTable.get(p) }), false);
+
+  const html = renderAuxPaneHtml({ version: '2.16.13' });
   assert.ok(html.includes('当前处于 SSH 远端模式'));
 });
 
@@ -663,7 +679,8 @@ test('scheduleRelaunchWithDebugPort launches Antigravity with --remote-debugging
       spawnProcess(cmd, args, opts) { macSpawned.push({ cmd, args, opts }); return { unref() {} }; }
     });
     assert.equal(macRes.scheduled, true);
-    assert.ok(macSpawned[0].args[1].includes('--remote-debugging-port=0'));
+    assert.ok(macSpawned[0].args[1].includes('if bundle_alive; then exit 1; fi'));
+    assert.ok(macSpawned[0].args[1].includes('/usr/bin/open -n -a "$target" --args --remote-debugging-port=0'));
 
     const linExe = join(root, 'antigravity');
     writeFileSync(linExe, '');

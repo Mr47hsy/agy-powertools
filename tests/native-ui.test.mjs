@@ -2402,3 +2402,97 @@ test('Antigravity 2.40 layout: sidebar entry climbs out of horizontal Plugins fl
   assert.equal(overviewScrollBody.hasAttribute('data-agy-ov-native-scroll'), false, 'dispose must clean up overview layout marks');
 });
 
+test('Antigravity 2.40.1 / 2.41 hardening: Sy matches CompactTooltip and keepOverviewOpen skips floating overlays in narrow windows while preserving docked carry', async () => {
+  // 1. Verify Sy resolves Antigravity 2.41.0+'s renamed CompactTooltip component cleanly (zero degradation on Sy)
+  const bindingsSource = readFileSync(new URL('../lib/native-bindings.js', import.meta.url), 'utf8');
+  const bindCtx = vm.createContext({
+    React: { createElement: () => null, Fragment: Symbol('Fragment') },
+    CompactTooltip241: Object.assign(props => props.children, { displayName: 'CompactTooltip' })
+  });
+  vm.runInContext(bindingsSource, bindCtx);
+  const resolved241 = bindCtx.__agyResolveNativeBindings(['CompactTooltip241']);
+  assert.equal(resolved241.bindings.Sy, bindCtx.CompactTooltip241);
+  assert.equal(resolved241.degraded.includes('Sy'), false);
+
+  // 2. Verify keepOverviewOpen does NOT auto-open floating overlay/dropdown in narrow/split windows, yet restores docked open on returning to wide
+  const p = page(true);
+  p.context.location.pathname = '/c/chat-wide-1';
+  const routerListeners = new Map();
+  let toggleCalls = 0, overlayCalls = 0, dropdownCalls = 0;
+  let currentPanel = {
+    cascadeId: 'chat-wide-1',
+    isPanelVisible: true,
+    breakpoint: 'large',
+    presentation: 'docked',
+    togglePanel() { toggleCalls += 1; this.isPanelVisible = !this.isPanelVisible; },
+    setOverlayOpen() { overlayCalls += 1; },
+    setDropdownOpen() { dropdownCalls += 1; }
+  };
+  p.context.__agyNativeAdapter.overview = () => currentPanel;
+  p.context.__agyNativeAdapter.router = () => ({
+    subscribe(event, fn) {
+      routerListeners.set(event, fn);
+      return () => routerListeners.delete(event);
+    }
+  });
+  p.context.__agyInitialSettings = { enabled: true, keepOverviewOpen: true };
+  p.context.__agyPowertoolsHost = raw => {
+    const req = JSON.parse(raw);
+    queueMicrotask(() => {
+      if (req.method === 'settings.get') p.context.__agyPowertoolsReceive(req.id, { enabled: true, keepOverviewOpen: true });
+      else if (req.method === 'state') p.context.__agyPowertoolsReceive(req.id, { conversationId: req.conversationId || 'chat-wide-1', turns: [], requests: [] });
+      else p.context.__agyPowertoolsReceive(req.id, {});
+    });
+  };
+
+  vm.runInContext(source, p.context);
+  await new Promise(r => setImmediate(r));
+
+  // Navigate to chat-narrow-2 in a narrow split window (breakpoint === 'small')
+  routerListeners.get('onBeforeNavigate')?.({ toLocation: { pathname: '/c/chat-narrow-2' } });
+  p.context.location.pathname = '/c/chat-narrow-2';
+  currentPanel = {
+    ...currentPanel,
+    cascadeId: 'chat-narrow-2',
+    isPanelVisible: false,
+    breakpoint: 'small',
+    presentation: 'overlay'
+  };
+  routerListeners.get('onResolved')?.();
+  await new Promise(r => setImmediate(r));
+  assert.equal(overlayCalls, 0, 'must not pop floating overlay on narrow window chat switch');
+  assert.equal(dropdownCalls, 0, 'must not pop dropdown on narrow window chat switch');
+  assert.equal(toggleCalls, 0);
+
+  // Navigate to chat-dropdown-3 in dropdown presentation
+  routerListeners.get('onBeforeNavigate')?.({ toLocation: { pathname: '/c/chat-dropdown-3' } });
+  p.context.location.pathname = '/c/chat-dropdown-3';
+  currentPanel = {
+    ...currentPanel,
+    cascadeId: 'chat-dropdown-3',
+    isPanelVisible: false,
+    breakpoint: 'medium',
+    presentation: 'dropdown'
+  };
+  routerListeners.get('onResolved')?.();
+  await new Promise(r => setImmediate(r));
+  assert.equal(dropdownCalls, 0, 'must not pop dropdown presentation on chat switch');
+
+  // Return to wide docked window and switch to chat-wide-4: saved docked carry intent should reopen docked panel!
+  routerListeners.get('onBeforeNavigate')?.({ toLocation: { pathname: '/c/chat-wide-4' } });
+  p.context.location.pathname = '/c/chat-wide-4';
+  currentPanel = {
+    ...currentPanel,
+    cascadeId: 'chat-wide-4',
+    isPanelVisible: false,
+    breakpoint: 'large',
+    presentation: 'docked'
+  };
+  routerListeners.get('onResolved')?.();
+  await new Promise(r => setImmediate(r));
+  assert.equal(toggleCalls, 1, 'docked open intent must be restored when returning to a wide docked window');
+
+  p.context.__agyPowertools.dispose();
+});
+
+

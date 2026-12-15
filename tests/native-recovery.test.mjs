@@ -244,3 +244,57 @@ test('startNativeIntegration degrades gracefully and still injects Powertools wh
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('poll() recovery check skips re-injecting nativeSource when globalThis.__agyCompatibilityError is set', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-compat-guard-'));
+  const portFile = join(dir, 'port');
+  writeFileSync(portFile, '12345\n');
+  const originalFetch = globalThis.fetch;
+  const evalExpressions = [];
+  globalThis.fetch = async () => ({
+    json: async () => [
+      { id: 'win-compat', type: 'page', title: 'Antigravity', url: 'http://127.0.0.1:5000/c/conv-1', webSocketDebuggerUrl: 'ws://127.0.0.1:12345/devtools/page/win-compat' }
+    ]
+  });
+  let stop;
+  try {
+    stop = startNativeIntegration({
+      portFile,
+      parseSessionData: () => ({}),
+      onStatus: () => {},
+      discover: async () => [],
+      connect: async () => ({
+        onEvent() {},
+        socket: { addEventListener() {}, close() {} },
+        async send(method, params) {
+          if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'frame-1' } } };
+          if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'script-1' };
+          if (method === 'Runtime.evaluate') {
+            const expr = String(params?.expression || '');
+            evalExpressions.push(expr);
+            if (expr.includes('!globalThis.__agyCompatibilityError')) {
+              const shouldRestore = runInNewContext(expr, {
+                location: { origin: 'http://127.0.0.1:5000' },
+                document: { readyState: 'complete' },
+                __agyCompatibilityError: 'Simulated fatal compatibility error'
+              });
+              return { result: { value: shouldRestore } };
+            }
+          }
+          return { result: { value: false } };
+        }
+      })
+    });
+    await stop.ready;
+    const countAfterAttach = evalExpressions.length;
+    await stop.check();
+    const pollChecks = evalExpressions.slice(countAfterAttach);
+    assert.equal(pollChecks.length, 1, 'poll() must only evaluate the lightweight check and must NOT re-evaluate 350KB nativeSource');
+    assert.ok(pollChecks[0].includes('!globalThis.__agyCompatibilityError'));
+  } finally {
+    await stop?.();
+    globalThis.fetch = originalFetch;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

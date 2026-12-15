@@ -150,6 +150,13 @@ sh ./install.sh
 
 ## 更新日志
 
+### v2.16.13
+- **Antigravity 2.40.1 稳定性加固与 2.41.x 前瞻兼容**：
+  - **macOS 桌面环境防误判与带参重启排空保护**：新增 `hasMacDesktopAncestor()` 识别本机 `Antigravity.app` 祖先进程，避免 macOS 桌面会话继承 `SSH_*` 环境变量时误判为 SSH 远端模式；加固 macOS 自动重启脚本的 `bundle_alive` 进程排空校验，确保旧实例完全退出后再通过 `open -n -a --args --remote-debugging-port=0` 拉起新实例。
+  - **长时运行窗口 CDP 闭包桥接防超时与防重注入保护**：为 `Debugger.enable` 显式传入 `{ maxScriptsCacheSize: 1 }` 并放宽 `Debugger.enable` / `Debugger.setBreakpoint` / `Runtime.getProperties` 的 CDP 超时至 15 秒，避免长时运行窗口回放海量脚本事件导致连接超时；当页面存在 `__agyCompatibilityError` 时停止 4 秒轮询重复重注入，避免内存膨胀。
+  - **窄屏/分屏切换会话防概览浮层遮挡**：开启「切换会话保持概览展开」时，仅在宽屏停靠（docked）模式下自动延续展开状态，不再在窄屏或分屏窗口中自动弹出浮动 `overlay` / `dropdown` 遮挡对话，并在切回宽屏时保留原有停靠意图。
+  - **前瞻适配 Antigravity 2.41.0+ `CompactTooltip` 组件重命名**：`Sy` 悬浮提示绑定同时匹配 `CompactTooltipBaseUi`（`<= 2.40.1`）与 `CompactTooltip`（`2.41.0+`）。
+
 ### v2.16.12
 - **适配 Antigravity 2.38 - 2.40 新版界面布局与排版对齐**：
   - **左侧栏入口防并排错位与像素对齐**：新增 `resolveSidebarNavTarget()` 自动跳过新版「插件（Plugins）」按钮外层的横向 `flex-row` 包裹容器（`group/plugin-row`）与占位节点，确保 `Powertools` 始终独立成行排在下方；`Sidebar` 组件实时测量相邻原生导航项的内边距、图标宽高、图文间距与行高，实现像素级对齐。
