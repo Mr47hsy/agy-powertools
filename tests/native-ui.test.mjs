@@ -2414,7 +2414,23 @@ test('Antigravity 2.40.1 / 2.41 hardening: Sy matches CompactTooltip and keepOve
   assert.equal(resolved241.bindings.Sy, bindCtx.CompactTooltip241);
   assert.equal(resolved241.degraded.includes('Sy'), false);
 
-  // 2. Verify keepOverviewOpen does NOT auto-open floating overlay/dropdown in narrow/split windows, yet restores docked open on returning to wide
+  // Also verify React.memo(React.forwardRef(...)) CompactTooltip AND coexistence with CompactTooltipBaseUi
+  const forwarded241 = {
+    $$typeof: Symbol.for('react.memo'),
+    type: { $$typeof: Symbol.for('react.forward_ref'), render: props => props.children },
+    displayName: 'CompactTooltip'
+  };
+  const legacyBaseUi = Object.assign(props => props.children, { displayName: 'CompactTooltipBaseUi' });
+  const bothCtx = vm.createContext({
+    React: { createElement: () => null, Fragment: Symbol('Fragment') },
+    JG: forwarded241,
+    qzb: legacyBaseUi
+  });
+  vm.runInContext(bindingsSource, bothCtx);
+  const resolvedBoth = bothCtx.__agyResolveNativeBindings(['JG', 'qzb']);
+  assert.equal(resolvedBoth.bindings.Sy, legacyBaseUi, 'must prefer CompactTooltipBaseUi without 2-match collision when both exist');
+  assert.equal(resolvedBoth.degraded.includes('Sy'), false);
+
   const p = page(true);
   p.context.location.pathname = '/c/chat-wide-1';
   const routerListeners = new Map();
@@ -2494,5 +2510,119 @@ test('Antigravity 2.40.1 / 2.41 hardening: Sy matches CompactTooltip and keepOve
 
   p.context.__agyPowertools.dispose();
 });
+
+test('Antigravity 2.41 side conversations & subagent tabs isolate turn footer stats and never bleed main conversation turns or fork actions', async () => {
+  const p = page(true);
+  p.context.location.pathname = '/c/main-conv';
+  p.context.React.createElement = (type, props, ...children) => ({ type, props: { ...(props || {}), children } });
+  p.context.__agyNativeAdapter.wrap = el => el;
+  const renderedTrees = new Map();
+  p.context.ReactDOM = {
+    createRoot(mount) {
+      return {
+        render(tree) { renderedTrees.set(mount, tree); },
+        unmount() { renderedTrees.delete(mount); }
+      };
+    }
+  };
+
+  const makeEl = (attrs = {}) => {
+    const map = new Map(Object.entries(attrs));
+    const el = {
+      nodeType: 1,
+      isConnected: true,
+      dataset: {},
+      children: [],
+      parentElement: null,
+      firstChild: null,
+      nextSibling: null,
+      getAttribute: k => (map.has(k) ? map.get(k) : null),
+      setAttribute: (k, v) => map.set(k, String(v)),
+      removeAttribute: k => map.delete(k),
+      hasAttribute: k => map.has(k),
+      matches: () => false,
+      closest: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      insertBefore(child) {
+        child.parentElement = this;
+        child.isConnected = true;
+        child.remove = () => {
+          const i = this.children.indexOf(child);
+          if (i >= 0) this.children.splice(i, 1);
+        };
+        this.children.push(child);
+        this.firstChild = this.children[0] || null;
+        return child;
+      }
+    };
+    return el;
+  };
+
+  const SIDE_SEL = '[data-testid="side-question-tab-conversation"],[data-testid="subagent-tab-conversation"]';
+  const sideTab = makeEl({ 'data-testid': 'subagent-tab-conversation', 'data-cascade-id': 'sub-conv-99' });
+  const sideResponse = makeEl({ 'data-testid': 'agent-response' });
+  sideResponse.closest = sel => (sel === SIDE_SEL ? sideTab : null);
+  sideTab.querySelectorAll = sel => (sel === '[data-testid="agent-response"]' ? [sideResponse] : []);
+  sideTab.insertBefore(sideResponse);
+
+  // Simulate React fiber inside sideTab climbing up to main conversation's steps (stepIndex 0)!
+  const mainFiber = { memoizedProps: { container: { steps: [{ step: { case: 'userInput' }, metadata: { stepIndex: 0 } }] } }, return: null };
+  const sideTabFiber = { stateNode: sideTab, memoizedProps: {}, return: mainFiber };
+  const sideRespFiber = { stateNode: sideResponse, memoizedProps: {}, return: sideTabFiber };
+  p.context.__agyNativeAdapter.fiber = el => (el === sideResponse ? sideRespFiber : el === sideTab ? sideTabFiber : null);
+
+  p.document.querySelectorAll = sel => {
+    if (sel === '[data-testid="agent-response"]') return [sideResponse];
+    if (sel === SIDE_SEL) return [sideTab];
+    return [];
+  };
+
+  const fetchedStates = [];
+  p.context.__agyInitialSettings = { enabled: true, turnMeta: true, responseBranch: true, timing: false };
+  p.context.__agyPowertoolsHost = raw => {
+    const req = JSON.parse(raw);
+    queueMicrotask(() => {
+      if (req.method === 'settings.get') {
+        p.context.__agyPowertoolsReceive(req.id, { enabled: true, turnMeta: true, responseBranch: true, timing: false });
+      } else if (req.method === 'state') {
+        fetchedStates.push(req.conversationId);
+        if (req.conversationId === 'main-conv') {
+          p.context.__agyPowertoolsReceive(req.id, {
+            conversationId: 'main-conv',
+            turns: [{ turnNumber: 1, status: 'complete', stepIndexStart: 0, stepIndexEnd: 2, shortModel: 'MAIN-MODEL-LEAK', totalInputTokens: 9999, outputTokens: 111 }]
+          });
+        } else if (req.conversationId === 'sub-conv-99') {
+          p.context.__agyPowertoolsReceive(req.id, {
+            conversationId: 'sub-conv-99',
+            turns: [{ turnNumber: 1, status: 'complete', stepIndexStart: 0, stepIndexEnd: 1, shortModel: 'SUB-FLASH', totalInputTokens: 420, outputTokens: 80 }]
+          });
+        }
+      } else {
+        p.context.__agyPowertoolsReceive(req.id, {});
+      }
+    });
+  };
+
+  vm.runInContext(source, p.context);
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+
+  assert.ok(fetchedStates.includes('sub-conv-99'), 'refresh() must fetch state for open subagent/side-question tab');
+  const turnMetaMount = sideResponse.children.find(c => c.dataset?.agyPowertoolsRoot === 'turn-meta');
+  assert.ok(turnMetaMount, 'side conversation response must receive standalone turn-meta mount');
+  const actionsMount = sideResponse.children.find(c => c.dataset?.agyPowertoolsRoot === 'response-actions');
+  assert.equal(actionsMount, undefined, 'side conversation response must not mount main-chat response-actions fork button');
+
+  const metaTree = renderedTrees.get(turnMetaMount);
+  const renderedSpan = typeof metaTree?.type === 'function' ? metaTree.type(metaTree.props) : null;
+  const serialized = JSON.stringify(renderedSpan);
+  assert.ok(serialized.includes('SUB-FLASH'), 'side conversation turn-meta must render subagent model');
+  assert.equal(serialized.includes('MAIN-MODEL-LEAK'), false, 'must never leak main conversation turn stats into side conversation');
+
+  p.context.__agyPowertools.dispose();
+});
+
 
 

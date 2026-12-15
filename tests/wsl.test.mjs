@@ -15,10 +15,12 @@ import {
   wslPathToWindows
 } from '../lib/wsl.mjs';
 import { devToolsPortFile } from '../lib/paths.mjs';
+import { pathToFileURL } from 'node:url';
 import {
   configureLaunchers,
   isRemoteSshEnvironment,
   manualLaunchCommand,
+  openLocalFile,
   restoreLaunchers,
   scheduleRelaunchWithDebugPort
 } from '../lib/launcher.mjs';
@@ -285,3 +287,34 @@ test('pruneStaleRuntimeRecords removes dead PID runtime JSON files while keeping
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('openLocalFile reveals WSL2 file and folder paths via Windows Explorer /select', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-wsl-reveal-'));
+  try {
+    const file = join(dir, 'hello.ts');
+    writeFileSync(file, 'export const x = 1;\n');
+    const spawned = [];
+    await openLocalFile(pathToFileURL(file).href, {
+      action: 'reveal',
+      platform: 'linux',
+      env: { WSL_DISTRO_NAME: 'Ubuntu-24.04' },
+      exists: p => p === '/mnt/c/Windows/explorer.exe' || p === file || p === dir,
+      runSpawn: (cmd, args) => {
+        if (cmd === 'wslpath' && args[0] === '-w') {
+          return { status: 0, stdout: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\hello.ts\n' };
+        }
+        return { status: 1, stdout: '' };
+      },
+      spawnProcess: (cmd, args) => {
+        spawned.push({ cmd, args });
+        return { on() {}, unref() {} };
+      }
+    });
+    assert.equal(spawned.length, 1);
+    assert.equal(spawned[0].cmd, '/mnt/c/Windows/explorer.exe');
+    assert.deepEqual(spawned[0].args, ['/select,\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\hello.ts']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

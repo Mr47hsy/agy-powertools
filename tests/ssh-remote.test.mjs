@@ -632,3 +632,61 @@ test('local state cache invalidates on task.md edits, execution.live/subagent ti
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('createRemoteTelemetryBridge coalesces concurrent identical dashboard requests over SSH', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-ssh-coalesce-'));
+  const appDataDir = join(dir, 'remote-appdata');
+  seedConversationFixture(appDataDir, 'conv-c1', 'Coalesce test');
+  let dashboardRpcCount = 0;
+  const harnessScript = `
+    let buf = "";
+    process.stdin.setEncoding("utf8");
+    const onBoot = chunk => {
+      buf += chunk;
+      const idx = buf.indexOf("\\n");
+      if (idx < 0) return;
+      process.stdin.removeListener("data", onBoot);
+      process.stdin.pause();
+      const line = buf.slice(0, idx);
+      const m = line.match(/exec "\\$NODE" --no-warnings -e '([^']+)'/);
+      if (!m) process.exit(2);
+      new Function("require", m[1])(require);
+    };
+    process.stdin.on("data", onBoot);
+    process.stdin.resume();
+  `;
+  const bridge = createRemoteTelemetryBridge({
+    userDataDir: dir,
+    connectTimeoutMs: 5000,
+    requestTimeoutMs: 5000,
+    spawnProcess: (_cmd, _args, opts) => {
+      const child = spawn(process.execPath, ['--no-warnings', '-e', harnessScript], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...opts.env, ANTIGRAVITY_APP_DATA_DIR: appDataDir }
+      });
+      const origWrite = child.stdin.write.bind(child.stdin);
+      child.stdin.write = (chunk, ...rest) => {
+        try {
+          const parsed = JSON.parse(String(chunk));
+          if (parsed?.method === 'dashboard') dashboardRpcCount += 1;
+        } catch {}
+        return origWrite(chunk, ...rest);
+      };
+      return child;
+    }
+  });
+  try {
+    const [a, b] = await Promise.all([
+      bridge.dashboard('homelab', { range: '7d', pricingMode: 'standard' }),
+      bridge.dashboard('homelab', { pricingMode: 'standard', range: '7d' })
+    ]);
+    assert.deepEqual(a, b);
+    assert.equal(dashboardRpcCount, 1, 'concurrent identical dashboard calls must share a single SSH RPC');
+    await bridge.dashboard('homelab', { range: '7d', pricingMode: 'standard' });
+    assert.equal(dashboardRpcCount, 2, 'subsequent dashboard call after completion must issue a fresh RPC');
+  } finally {
+    await bridge.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

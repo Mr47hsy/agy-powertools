@@ -150,6 +150,12 @@ sh ./install.sh
 
 ## 更新日志
 
+### v2.16.14
+- **Antigravity 2.41.0 / 2.41.1 全面兼容加固与侧边对话 / 子智能体标签页隔离**：
+  - **`CompactTooltip` 有序回退匹配与多语种 `Worked for` 标签识别**：将 `Sy` 悬浮提示绑定拆分为按优先级依次匹配的独立断言（优先 `CompactTooltipBaseUi`，其次 `CompactTooltip`），避免新旧组件共存时发生多匹配冲突；扩展 `WORKED_RE` / `UPDATES_RE` 支持 Antigravity 2.41+ 原生多语言界面下的耗时与进度条数折叠识别。
+  - **侧边问答（Side Question）与子智能体标签页对话隔离及底栏统计**：新增 `SIDE_CONV_TAB_SEL`、`sideConversationId()` 与边界限定版 `composerCascadeId(el, boundary)`，修复打开侧边对话或子智能体标签页时误匹配主对话轮次数据的问题，并支持独立拉取和展示侧边对话的每轮底栏 Token/费用与耗时统计。
+  - **SSH 远端看板并发请求合并 & WSL2「打开所在文件夹」资源管理器定位**：在 `lib/ssh-remote.mjs` 合并并发 `dashboard` RPC 请求并预留 23s 超时预算；在 WSL2 模式下执行「打开所在文件夹」时通过 Windows 系统挂载区的 `explorer.exe /select,` 直接定位选中文件。
+
 ### v2.16.13
 - **Antigravity 2.40.1 稳定性加固与 2.41.x 前瞻兼容**：
   - **macOS 桌面环境防误判与带参重启排空保护**：新增 `hasMacDesktopAncestor()` 识别本机 `Antigravity.app` 祖先进程，避免 macOS 桌面会话继承 `SSH_*` 环境变量时误判为 SSH 远端模式；加固 macOS 自动重启脚本的 `bundle_alive` 进程排空校验，确保旧实例完全退出后再通过 `open -n -a --args --remote-debugging-port=0` 拉起新实例。

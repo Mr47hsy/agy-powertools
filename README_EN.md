@@ -150,6 +150,12 @@ Every setting applies live in **Powertools -> Settings** and saves automatically
 
 ## Changelog
 
+### v2.16.14
+- **Antigravity 2.41.0 / 2.41.1 compatibility refinements & side-conversation / subagent tab isolation**:
+  - **Ordered `CompactTooltip` predicate resolution & localized `Worked for` recognition**: Split `Sy` discovery into ordered predicates (`CompactTooltipBaseUi` then `CompactTooltip`) so coexisting wrappers never collide; expanded `WORKED_RE` / `UPDATES_RE` for Antigravity 2.41+'s native localized turn timing headers.
+  - **Side-question & subagent conversation tab isolation + turn footer stats**: Scoped `composerCascadeId(el, boundary)` and `turnFor(response, convData, sideTab)` to `[data-testid="side-question-tab-conversation"]` and `[data-testid="subagent-tab-conversation"]`, preventing main-chat turn data or session-fork actions from bleeding into side/subagent tabs while rendering independent per-turn stats for side conversations.
+  - **SSH dashboard request coalescing & WSL2 Explorer file reveal**: Coalesced concurrent SSH `dashboard` RPCs within a 23s budget in `lib/ssh-remote.mjs`, and routed WSL2 `openLocalFile(..., { action: 'reveal' })` through Windows `explorer.exe /select,`.
+
 ### v2.16.13
 - **Antigravity 2.40.1 stability hardening & 2.41.x forward compatibility**:
   - **macOS desktop SSH-env disambiguation & relaunch drain guard**: Added `hasMacDesktopAncestor()` so local macOS `Antigravity.app` sessions inheriting `SSH_*` environment variables are never misclassified as headless `ssh-remote` hosts; hardened macOS `scheduleRelaunchWithDebugPort` with `bundle_alive` process-drain verification before calling `open -n -a --args --remote-debugging-port=0`.
