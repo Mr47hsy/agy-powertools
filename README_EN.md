@@ -150,6 +150,12 @@ Every setting applies live in **Powertools -> Settings** and saves automatically
 
 ## Changelog
 
+### v2.16.15
+- **Antigravity 2.41.2 compatibility hardening & Google AI Studio HTML pricing table support**:
+  - **Official reference pricing parser update**: Updated `parseOfficialPricing()` in `lib/pricing.mjs` to support Google AI Studio's new `{#gemini-...}` + HTML `<table>` and Markdown pipe-table pricing formats alongside legacy `Standard` tab blocks while filtering out hourly cache storage lines (`storage price` / `per hour`).
+  - **Loopback HTTP proxy-bypass & 512KB chunked CDP bundle fallback**: Forced `agent: false` direct loopback connections in `lib/native-cache.mjs` and added direct loopback `/json/list` fallback in `lib/native-host.mjs` when `HTTP_PROXY` / `ALL_PROXY` is set without `NO_PROXY=127.0.0.1`; chunked page-context `/main.js` reads above 512KB so large `2.41.2+` bundles never hit Node WebSocket single-frame limits.
+  - **Detached timing label cleanup & `compareVersions` null guard**: Pruned detached `changedLabels` DOM references during `mount()` to prevent memory retention in long/virtualized sessions, and guarded `compareVersions()` against `null >= 0` coercion in `lib/updates.mjs` and `lib/update-manager.mjs`.
+
 ### v2.16.14
 - **Antigravity 2.41.0 / 2.41.1 compatibility refinements & side-conversation / subagent tab isolation**:
   - **Ordered `CompactTooltip` predicate resolution & localized `Worked for` recognition**: Split `Sy` discovery into ordered predicates (`CompactTooltipBaseUi` then `CompactTooltip`) so coexisting wrappers never collide; expanded `WORKED_RE` / `UPDATES_RE` for Antigravity 2.41+'s native localized turn timing headers.

@@ -298,3 +298,86 @@ test('poll() recovery check skips re-injecting nativeSource when globalThis.__ag
   }
 });
 
+test('fallbackFetch transfers >512KB bundles in chunks and poll() bypasses failing HTTP_PROXY on loopback /json/list', async () => {
+  const { createServer } = await import('node:http');
+  const dir = mkdtempSync(join(tmpdir(), 'agy-chunk-proxy-'));
+  const portFile = join(dir, 'port');
+  const bigBundle = 'var Alpha = 1;\n' + '//'.padEnd(600 * 1024, 'x') + '\nfunction Beta() {}\n';
+  let capturedFallback = null;
+  const pageGlobals = {};
+
+  const cdpHttp = createServer((req, res) => {
+    if (req.url === '/json/list') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify([
+        { id: 'win-2412', type: 'page', title: 'Antigravity', url: 'http://127.0.0.1:5100/c/conv-1', webSocketDebuggerUrl: 'ws://127.0.0.1:5100/devtools/page/win-2412' }
+      ]));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise(resolve => cdpHttp.listen(0, '127.0.0.1', resolve));
+  const cdpPort = cdpHttp.address().port;
+  writeFileSync(portFile, `${cdpPort}\n`);
+
+  const originalFetch = globalThis.fetch;
+  const prevProxy = process.env.HTTP_PROXY;
+  process.env.HTTP_PROXY = 'http://127.0.0.1:1';
+  // Simulate globalThis.fetch failing because HTTP_PROXY hijacked 127.0.0.1 without NO_PROXY
+  globalThis.fetch = async () => { throw new Error('Proxy ECONNREFUSED 127.0.0.1:1'); };
+
+  let stop;
+  let sliceCalls = 0;
+  try {
+    stop = startNativeIntegration({
+      portFile,
+      parseSessionData: () => ({}),
+      onStatus: () => {},
+      discover: async (_origin, opts) => {
+        capturedFallback = opts?.fallbackFetch || null;
+        return ['Alpha', 'Beta'];
+      },
+      connect: async () => ({
+        onEvent() {},
+        socket: { addEventListener() {}, close() {} },
+        async send(method, params) {
+          if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'f1' } } };
+          if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 's1' };
+          if (method === 'Runtime.evaluate') {
+            const expr = String(params?.expression || '');
+            if (expr.includes('__agyBundleTmp_')) {
+              if (expr.includes('.slice(')) sliceCalls += 1;
+              const val = await runInNewContext(expr, {
+                globalThis: pageGlobals,
+                fetch: async () => new Response(bigBundle, { status: 200, headers: { etag: '"v2412"' } })
+              });
+              return { result: { value: val } };
+            }
+            if (expr.includes('navigator.userAgent')) {
+              return { result: { value: { ua: 'Antigravity/2.41.2', isHub: true, sshKind: '', sshHost: '', title: 'Antigravity' } } };
+            }
+          }
+          return { result: { value: false } };
+        }
+      })
+    });
+    await stop.ready;
+    assert.equal(typeof capturedFallback, 'function', 'direct httpGet(agent:false) must bypass broken HTTP_PROXY on loopback');
+    const res = await capturedFallback('http://127.0.0.1:5100', {});
+    assert.equal(res.status, 200);
+    assert.equal(res.source.length, bigBundle.length);
+    assert.equal(res.source, bigBundle);
+    assert.equal(sliceCalls, 2, '600KB bundle must be transferred in 2 x 512KB slices');
+    assert.deepEqual(Object.keys(pageGlobals), [], 'temporary globalThis bundle slot must be cleaned up in finally');
+  } finally {
+    await stop?.();
+    await new Promise(resolve => cdpHttp.close(resolve));
+    globalThis.fetch = originalFetch;
+    if (prevProxy === undefined) delete process.env.HTTP_PROXY;
+    else process.env.HTTP_PROXY = prevProxy;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+

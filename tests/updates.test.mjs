@@ -83,6 +83,10 @@ test('createUpdateCheckStore throttles checks by TTL, triggers immediately on An
     assert.equal(dismissed.dismissedVersion, '2.17.1');
     const reloaded = createUpdateCheckStore(dir, { now: () => clock });
     assert.equal(reloaded.snapshot('2.16.2').dismissedVersion, '2.17.1');
+    // Malformed currentVersion ('unknown' -> compareVersions returns null) must NOT coerce null >= 0 to true
+    const malformedSnap = reloaded.snapshot('unknown');
+    assert.equal(malformedSnap.status, 'available');
+    assert.equal(malformedSnap.dismissedVersion, '2.17.1');
     const caughtUp = reloaded.snapshot('2.17.1');
     assert.equal(caughtUp.status, 'current');
     assert.equal(caughtUp.dismissedVersion, '');

@@ -150,6 +150,12 @@ sh ./install.sh
 
 ## 更新日志
 
+### v2.16.15
+- **Antigravity 2.41.2 兼容加固与 Google AI Studio 新版官方价格表适配**：
+  - **修复「重新拉取官方参考单价」报错（官方页面改为 HTML/管道表格）**：更新 `lib/pricing.mjs` 中的 `parseOfficialPricing()`，在保留旧版 `Standard` 标签块兼容的同时，新增对 Google AI Studio 新版 `{#gemini-...}` 标题 + HTML `<table>` / Markdown 管道表格的解析，并自动剔除按小时计费的缓存存储费（`storage price` / `per hour`）干扰。
+  - **本机回环 HTTP 直连绕过环境代理 & CDP 页面组件 512KB 分块读取**：在 `lib/native-cache.mjs` 与 `lib/native-host.mjs` 中为本机 `127.0.0.1` 请求启用 `agent: false` 直连回退，防止开启 Clash / Surge 等系统或环境变量代理（未配置 `NO_PROXY=127.0.0.1`）时劫持 `2.40+ / 2.41.2` 的本机 HTTP 调试接口；页面上下文兜底拉取 `/main.js` 超过 512KB 时自动分块传输，彻底规避大体积前端包在 WSL2 / SSH / 本机下触发 WebSocket 单帧负载上限。
+  - **长对话 Detached DOM 耗时节点释放 & 版本号比较防 `null` 隐式转换**：在 `mount()` 中自动回收已卸载轮次的 `changedLabels` DOM 引用，防止长会话虚拟滚动下内存累积；修复 `compareVersions(...) >= 0` 在遇到非标准版本字符串返回 `null` 时被 JS 隐式转换为 `true` 的边界问题。
+
 ### v2.16.14
 - **Antigravity 2.41.0 / 2.41.1 全面兼容加固与侧边对话 / 子智能体标签页隔离**：
   - **`CompactTooltip` 有序回退匹配与多语种 `Worked for` 标签识别**：将 `Sy` 悬浮提示绑定拆分为按优先级依次匹配的独立断言（优先 `CompactTooltipBaseUi`，其次 `CompactTooltip`），避免新旧组件共存时发生多匹配冲突；扩展 `WORKED_RE` / `UPDATES_RE` 支持 Antigravity 2.41+ 原生多语言界面下的耗时与进度条数折叠识别。
