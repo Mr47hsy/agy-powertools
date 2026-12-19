@@ -423,3 +423,51 @@ Standard
   assert.deepEqual({ input: rates[2].input, output: rates[2].output, cache: rates[2].cache }, { input: 1.5, output: 7.5, cache: 0.075 });
 });
 
+test('Antigravity 2.42.0: estimateCost prices Gemini Helium out of the box, falls back bidirectionally for non-4 element names, and strips single-line HTML storage prices', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-pricing-242-'));
+  try {
+    const store = createPricingStore(dir);
+    const officialRates = store.get().rates;
+    const oneMInput = model => ({ model, inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 0 });
+    assert.equal(estimateCost(oneMInput('Gemini Helium (XHigh)'), officialRates, { pricingMode: 'standard' }), 1.5);
+    assert.equal(estimateCost(oneMInput('Gemini 4 Helium (XHigh)'), officialRates, { pricingMode: 'standard' }), 1.5);
+    assert.equal(estimateCost(oneMInput('Orchestrator (Helium)'), officialRates, { pricingMode: 'standard' }), 1.5);
+    assert.equal(estimateCost(oneMInput('Gemini Neon (XHigh)'), officialRates, { pricingMode: 'standard' }), 3);
+    assert.equal(estimateCost(oneMInput('Gemini Carbon (High)'), officialRates, { pricingMode: 'standard' }), 4);
+    assert.equal(estimateCost(oneMInput('Gemini Hydrogen (High)'), officialRates, { pricingMode: 'standard' }), 1.5);
+    assert.equal(estimateCost(oneMInput('Gemini Argon (Medium)'), officialRates, { pricingMode: 'standard' }), 4);
+
+    // Direct non-4 rate takes precedence when present, and longest-prefix matching distinguishes flash-lite from flash.
+    const customRates = [
+      { model: 'gemini-3.5-flash', input: 1.5, cache: 0.15, output: 9 },
+      { model: 'gemini-3.5-flash-lite', input: 0.3, cache: 0.03, output: 2.5 },
+      { model: 'gemini-neon', input: 2, cache: 0.1, output: 10 },
+      ...officialRates
+    ];
+    assert.equal(estimateCost(oneMInput('Gemini Neon (XHigh)'), customRates, { pricingMode: 'standard' }), 2);
+    assert.equal(estimateCost(oneMInput('Orchestrator (Gemini 3.5 Flash-Lite)'), customRates, { pricingMode: 'standard' }), 0.3);
+
+    // Single-line HTML <td> cells containing both context caching price and hourly storage price are preserved, while nano-banana is skipped.
+    const singleLineMd = [
+      '## Gemini Helium {#gemini-helium}',
+      'Standard',
+      '<table><tbody>',
+      '<tr><th>Input price</th><th>Free</th><th>$1.50</th></tr>',
+      '<tr><td>Output price</td><td>Free</td><td>$7.50</td></tr>',
+      '<tr><td>Context caching price</td><td>Not available</td><td>$0.075 $1.00 / 1,000,000 tokens per hour (storage price)</td></tr>',
+      '</tbody></table>',
+      '## Gemini Nano Banana 3 {#gemini-nano-banana-3}',
+      'Standard',
+      '<table><tbody>',
+      '<tr><th>Input price</th><th>Not available</th><th>$1.50</th></tr>',
+      '<tr><td>Output price</td><td>Not available</td><td>$7.50</td></tr>',
+      '<tr><td>Context caching price</td><td>Not available</td><td>$0.15</td></tr>',
+      '</tbody></table>'
+    ].join('\n');
+    const parsed = parseOfficialPricing(singleLineMd, '2026-12-19');
+    assert.deepEqual(parsed.map(r => r.model), ['gemini-helium']);
+    assert.deepEqual({ input: parsed[0].input, output: parsed[0].output, cache: parsed[0].cache }, { input: 1.5, output: 7.5, cache: 0.075 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

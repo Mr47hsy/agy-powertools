@@ -150,6 +150,12 @@ sh ./install.sh
 
 ## 更新日志
 
+### v2.16.16
+- **Antigravity 2.42.0 全面兼容加固（官方原生中文界面、Helium 与无 `4` 元素模型名、macOS/Linux 启动程序）**：
+  - **适配 Antigravity 2.42.0 官方原生多语言界面文案**：扩展 `WORKED_RE` / `UPDATES_RE` 识别官方中文耗时栏（`处理用时` / `已工作` 及无空格进度计数如 `3条更新`）；新增 `findResponseActionRow()` 通过多语言 `aria-label`、React Fiber 图标属性（`thumb_down` / `thumb_up` / `content_copy`）及单按钮悬浮提示包装拆包定位回答底栏，确保开启客户端原生中文界面后会话分支、单轮统计、最终回答复制、侧栏右键与消息原位编辑重发均稳定生效。
+  - **适配全新 `Gemini Helium` 模型与无 `4` 元素模型显示名（`Gemini Neon / Carbon / Hydrogen / Argon`）**：内置 `gemini-helium`（`$1.50 / $0.075 / $7.50`）基准单价并在 `estimateCost()` 中支持 `gemini-<element>` 与 `gemini-4-<element>` 双向回退及最长前缀匹配；在 `modelIdentity()` 与 `shortModelName()` 中统一无 `4` 模型标识，保证升级前后看板分布、短间隔缓存异常标红与 Orchestrator 分模型上下文进度条连续不割裂；加固 AI Studio 单行 HTML 单元格缓存存储费剥离与非对话模型过滤。
+  - **macOS `Antigravity Helper.app` 嵌套包过滤、Linux `antigravity-app` 适配与 SSH 远端轮询保护**：修复 macOS 从 Electron Helper 子进程反推主程序时可能命中 `Contents/Frameworks/Antigravity Helper.app` 的边界问题；支持 Antigravity 2.42.0 Linux `antigravity-app` 主程序与 `antigravity-app.desktop`；在纯 SSH 远端宿主环境中跳过本机桌面 CDP 端口轮询。
+
 ### v2.16.15
 - **Antigravity 2.41.2 兼容加固与 Google AI Studio 新版官方价格表适配**：
   - **修复「重新拉取官方参考单价」报错（官方页面改为 HTML/管道表格）**：更新 `lib/pricing.mjs` 中的 `parseOfficialPricing()`，在保留旧版 `Standard` 标签块兼容的同时，新增对 Google AI Studio 新版 `{#gemini-...}` 标题 + HTML `<table>` / Markdown 管道表格的解析，并自动剔除按小时计费的缓存存储费（`storage price` / `per hour`）干扰。

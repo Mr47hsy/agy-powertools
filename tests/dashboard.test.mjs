@@ -244,3 +244,20 @@ test('weekly quota totals use separate Gemini, third-party and Argon billing bou
   assert.deepEqual(summarizeRequests(requests, range).requests.map(r => r.timestampMs / day), [6,7,8, 7,8, 7,8, 8, 6,7,8]);
   assert.equal(range.match({ model: 'GPT', timestampMs: now - 1, durationMs: 2 }), false);
 });
+
+test('Antigravity 2.42.0: modelIdentity and annotateCacheAnomalies unify non-4 Gemini element names and support Helium', () => {
+  assert.deepEqual(modelIdentity('Gemini Neon (XHigh)'), { id: 'gemini-4-neon', effort: 'xhigh' });
+  assert.deepEqual(modelIdentity('Gemini Carbon (High)'), { id: 'gemini-4-carbon', effort: 'high' });
+  assert.deepEqual(modelIdentity('Gemini Argon (Medium)'), { id: 'gemini-4-argon', effort: 'medium' });
+  assert.deepEqual(modelIdentity('Gemini Hydrogen (High)'), { id: 'gemini-4-hydrogen', effort: 'high' });
+  assert.deepEqual(modelIdentity('Gemini Helium (XHigh)'), { id: 'gemini-helium', effort: 'xhigh' });
+  assert.deepEqual(modelIdentity('Gemini 4 Helium (XHigh)'), { id: 'gemini-helium', effort: 'xhigh' });
+  assert.deepEqual(modelIdentity('Orchestrator (Helium)'), { id: 'gemini-pro-orchestrator-helium', effort: '' });
+
+  const anomalies = annotateCacheAnomalies([
+    { id: 'r1', conversationId: 'c1', model: 'Gemini 4 Neon (XHigh)', timestampMs: 1_000, inputTokens: 2_000, cacheReadTokens: 48_000, outputTokens: 500, status: 'success' },
+    { id: 'r2', conversationId: 'c1', model: 'Gemini Neon (XHigh)', timestampMs: 25_000, inputTokens: 51_000, cacheReadTokens: 0, outputTokens: 400, status: 'success' }
+  ]);
+  assert.equal(anomalies.get('r2')?.kind, 'cleared');
+});
+

@@ -1131,3 +1131,45 @@ test('recordDebugPortReady clears relaunch cooldown and createColdStartRelaunchC
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('Antigravity 2.42.0: resolveAntigravityExecutable skips nested macOS Helper.app bundles and supports Linux antigravity-app & antigravity-app.desktop', () => {
+  const macApp = '/Applications/Antigravity.app';
+  const macHelper = `${macApp}/Contents/Frameworks/Antigravity Helper (Plugin).app`;
+  const macHelperBin = `${macHelper}/Contents/MacOS/Antigravity Helper (Plugin)`;
+  const resolvedMac = resolveAntigravityExecutable({
+    platform: 'darwin',
+    env: {},
+    execPath: macHelperBin,
+    wsl: false,
+    exists: p => p === macApp || p === macHelper
+  });
+  assert.equal(resolvedMac, macApp);
+
+  const linuxAgentExe = '/usr/share/antigravity/resources/app/extensions/antigravity/bin/language_server_linux_x64';
+  const resolvedLinux = resolveAntigravityExecutable({
+    platform: 'linux',
+    env: { ANTIGRAVITY_AGENTAPI_EXE: linuxAgentExe },
+    execPath: '/usr/bin/node',
+    wsl: false,
+    exists: p => p === '/usr/share/antigravity/antigravity-app'
+  });
+  assert.equal(resolvedLinux, '/usr/share/antigravity/antigravity-app');
+
+  const root = mkdtempSync(join(tmpdir(), 'agy-linux-242-'));
+  try {
+    const sysDir = join(root, 'sys-apps');
+    const dataDir = join(root, 'data');
+    mkdirSync(sysDir, { recursive: true });
+    writeFileSync(join(sysDir, 'antigravity-app.desktop'), '[Desktop Entry]\nName=Antigravity\nExec=/usr/share/antigravity/antigravity-app %U\n');
+    const configured = configureLaunchers({ home: root, dataDir, platform: 'linux', env: {}, sandbox: true, systemApplicationsDir: sysDir, wsl: false });
+    const userDesktop = join(root, '.local', 'share', 'applications', 'antigravity-app.desktop');
+    assert.deepEqual(configured.updated, [userDesktop]);
+    assert.match(readFileSync(userDesktop, 'utf8'), /Exec=\/usr\/share\/antigravity\/antigravity-app --remote-debugging-port=0 %U/);
+    const restored = restoreLaunchers({ home: root, dataDir, platform: 'linux', env: {}, sandbox: true, wsl: false });
+    assert.deepEqual(restored.restored, [userDesktop]);
+    assert.equal(existsSync(userDesktop), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+

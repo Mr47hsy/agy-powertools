@@ -150,6 +150,12 @@ Every setting applies live in **Powertools -> Settings** and saves automatically
 
 ## Changelog
 
+### v2.16.16
+- **Antigravity 2.42.0 compatibility hardening (official native i18n labels, Gemini Helium & non-`4` element names, macOS/Linux executable resolution)**:
+  - **Antigravity 2.42.0 official native UI localization support**: Expanded `WORKED_RE` / `UPDATES_RE` for official localized turn timing headers (`处理用时` / `已工作` and compact CJK update counters) and added `findResponseActionRow()` with localized label, React Fiber icon (`thumb_down` / `thumb_up` / `content_copy`), and tooltip-wrapper unwrapping fallbacks so response branching, per-turn stats, final-answer Copy, sidebar menus, and inline message editing work seamlessly regardless of Antigravity's native UI language.
+  - **`Gemini Helium` & non-`4` Gemini element display name support**: Added `gemini-helium` (`$1.50 / $0.075 / $7.50`) baseline pricing and longest-prefix bidirectional `gemini-<element>` <-> `gemini-4-<element>` rate resolution in `lib/pricing.mjs`; normalized non-`4` element names in `modelIdentity()` and `shortModelName()` so dashboard distributions, short-interval cache anomaly detection, and Orchestrator per-model context bars remain continuous across `2.41 -> 2.42`; hardened single-line `<td>` storage-price stripping in `parseOfficialPricing()`.
+  - **macOS `Antigravity Helper.app` guard, Linux `antigravity-app` support & SSH remote CDP poll guard**: Prevented macOS executable resolution from stopping at nested `Contents/Frameworks/Antigravity Helper.app` bundles; added Linux `antigravity-app` / `antigravity-app.desktop` support for Antigravity 2.42.0; skipped local desktop CDP polling when running inside a headless SSH remote environment.
+
 ### v2.16.15
 - **Antigravity 2.41.2 compatibility hardening & Google AI Studio HTML pricing table support**:
   - **Official reference pricing parser update**: Updated `parseOfficialPricing()` in `lib/pricing.mjs` to support Google AI Studio's new `{#gemini-...}` + HTML `<table>` and Markdown pipe-table pricing formats alongside legacy `Standard` tab blocks while filtering out hourly cache storage lines (`storage price` / `per hour`).

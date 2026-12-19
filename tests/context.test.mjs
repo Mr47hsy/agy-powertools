@@ -71,3 +71,21 @@ test('contextSnapshot immediately reflects post-compaction estimate when a compl
   assert.equal(after.source, 'provider-usage');
   assert.equal(after.usedTokens, 29170);
 });
+
+test('Antigravity 2.42.0: shortModelName and modelContexts unify non-4 Gemini element names and Helium', () => {
+  assert.equal(shortModelName('Gemini Neon (XHigh)'), 'Neon');
+  assert.equal(shortModelName('Gemini Carbon (High)'), 'Carbon');
+  assert.equal(shortModelName('Gemini Helium (XHigh)'), 'Helium');
+  assert.equal(shortModelName('gemini-helium'), 'Helium');
+  const merged = modelContexts([
+    { modelName: 'Gemini 4 Neon (XHigh)', role: 'planner', providerInputTokens: 120000, context: { maxTokens: 786432 } },
+    { modelName: 'Gemini Neon (XHigh)', role: 'planner', providerInputTokens: 150000, context: { maxTokens: 786432 } },
+    { modelName: 'Gemini Helium (XHigh)', role: 'execution', providerInputTokens: 90000, context: { maxTokens: 786432 } }
+  ], []);
+  assert.equal(merged.models.length, 2);
+  assert.equal(merged.models[0].shortName, 'Neon');
+  assert.equal(merged.models[0].usedTokens, 150000);
+  assert.equal(merged.models[1].shortName, 'Helium');
+  assert.equal(merged.models[1].isCurrent, true);
+});
+

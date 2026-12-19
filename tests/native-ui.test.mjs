@@ -2624,5 +2624,139 @@ test('Antigravity 2.41 side conversations & subagent tabs isolate turn footer st
   p.context.__agyPowertools.dispose();
 });
 
+test('Antigravity 2.42.0: official native Chinese Worked for ("处理用时" / "3条更新") and localized wrapped feedback buttons resolve response toolbar cleanly', async () => {
+  const p = page(true);
+  p.context.location.pathname = '/c/conv-242-zh';
+  const renderedKinds = [];
+  p.context.HU = m => m?.stepIndex;
+  p.context.HC = ({ children }) => children;
+  p.context.IC = ({ children }) => children;
+  p.context.JC = ({ children }) => children;
+  p.context.KC = ({ children }) => children;
+  p.context.Uy = 'button';
+  p.context.dq = 'icon';
+  p.context.Sy = ({ children }) => children;
+  p.context.ReactDOM = {
+    createRoot: mountEl => ({
+      render() {
+        renderedKinds.push({ kind: mountEl?.dataset?.agyPowertoolsRoot, parent: mountEl?.parentElement });
+      },
+      unmount() {}
+    })
+  };
+  p.context.__agyNativeAdapter.installPage = () => true;
+  p.context.__agyNativeAdapter.responseIndex = () => 0;
+  p.context.__agyPanels = () => ({ Page: () => null, Sidebar: () => null, dispose() {} });
 
+  const makeEl = (extra = {}) => {
+    const attrs = new Map();
+    const el = {
+      isConnected: true,
+      dataset: {},
+      style: {},
+      textContent: '',
+      children: [],
+      parentElement: null,
+      closest: () => null,
+      matches: () => false,
+      contains: () => false,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getAttribute: k => (attrs.has(k) ? attrs.get(k) : null),
+      setAttribute: (k, v) => { attrs.set(k, String(v)); },
+      removeAttribute: k => { attrs.delete(k); },
+      insertBefore(node) {
+        node.isConnected = true;
+        node.parentElement = el;
+        node.remove = () => { node.isConnected = false; };
+        el.children.push(node);
+        return node;
+      },
+      ...extra
+    };
+    return el;
+  };
 
+  const labelSpan = makeEl({ textContent: '处理用时 12 秒 · 3条更新' });
+  const workedTrigger = makeEl({
+    textContent: '处理用时 12 秒 · 3条更新',
+    querySelectorAll: sel => (sel === 'span' ? [labelSpan] : [])
+  });
+  const badBtn = makeEl();
+  badBtn.setAttribute('aria-label', '无帮助');
+  const goodBtn = makeEl();
+  goodBtn.setAttribute('aria-label', '有帮助');
+  // Wrap each feedback button inside a single-button CompactTooltip wrapper inside actionToolbarRow
+  const badTipWrap = makeEl({
+    querySelectorAll: sel => (sel === 'button,[role="button"]' ? [badBtn] : [])
+  });
+  badBtn.parentElement = badTipWrap;
+  const goodTipWrap = makeEl({
+    querySelectorAll: sel => (sel === 'button,[role="button"]' ? [goodBtn] : [])
+  });
+  goodBtn.parentElement = goodTipWrap;
+  const actionToolbarRow = makeEl({
+    querySelectorAll: sel => (sel === 'button,[role="button"]' ? [badBtn, goodBtn] : [])
+  });
+  badTipWrap.parentElement = actionToolbarRow;
+  goodTipWrap.parentElement = actionToolbarRow;
+
+  const response = makeEl({
+    querySelector: sel => (sel === '[data-testid="worked-for-collapsible"]' ? workedTrigger : null),
+    querySelectorAll: sel => (sel === 'button,[role="button"]' ? [workedTrigger] : [])
+  });
+  const turnContainer = makeEl({
+    querySelector: sel => (sel === '[data-testid="worked-for-collapsible"]' ? workedTrigger : null),
+    querySelectorAll: sel => {
+      if (sel === '[data-testid="agent-response"]') return [response];
+      if (sel === 'button,[role="button"]') return [workedTrigger, badBtn, goodBtn];
+      return [];
+    }
+  });
+  response.parentElement = turnContainer;
+  actionToolbarRow.parentElement = turnContainer;
+  workedTrigger.closest = sel => (sel === '[data-testid="agent-response"]' ? response : null);
+  labelSpan.closest = sel => (sel === '[data-testid="agent-response"]' ? response : null);
+
+  p.document.querySelectorAll = sel => (sel === '[data-testid="agent-response"]' ? [response] : []);
+  p.context.__agyNativeAdapter.fiber = el => (
+    el === response
+      ? { memoizedProps: { container: { steps: [{ step: { case: 'userInput' }, metadata: { stepIndex: 0 } }] } }, return: null }
+      : null
+  );
+
+  const settings = { enabled: true, timing: true, responseBranch: true, turnMeta: true };
+  p.context.__agyInitialSettings = { ...settings };
+  p.context.__agyPowertoolsHost = raw => {
+    const req = JSON.parse(raw);
+    queueMicrotask(() => {
+      if (req.method === 'state') {
+        p.context.__agyPowertoolsReceive(req.id, {
+          conversationId: 'conv-242-zh',
+          turns: [{
+            turnNumber: 1,
+            stepIndexStart: 0,
+            stepIndexEnd: 3,
+            status: 'complete',
+            durationMs: 42000,
+            completedAtIso: '2026-12-19T06:00:00.000Z',
+            shortModel: 'Helium',
+            totalInputTokens: 1200,
+            outputTokens: 300
+          }],
+          settings
+        });
+      } else {
+        p.context.__agyPowertoolsReceive(req.id, { ...settings });
+      }
+    });
+  };
+
+  vm.runInContext(source, p.context);
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.equal(labelSpan.textContent, '用时 42秒 3 条进度');
+  assert.ok(renderedKinds.some(r => r.kind === 'response-actions' && r.parent === actionToolbarRow), 'response-actions must mount into unwrapped actionToolbarRow');
+  assert.ok(renderedKinds.some(r => r.kind === 'turn-meta' && r.parent === actionToolbarRow), 'turn-meta must mount into unwrapped actionToolbarRow');
+  p.context.__agyPowertools.dispose();
+});
